@@ -160,6 +160,16 @@ export class Globe {
   private sky = new THREE.Group();
   private starMat!: THREE.ShaderMaterial;
   private nebulaMat!: THREE.ShaderMaterial;
+  /** The nebula is soft cloud, so it is drawn small into this target and stretched over the view. */
+  private nebulaScene = new THREE.Scene();
+  private nebulaTarget = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
+  /** Drawing-buffer pixels per CSS pixel; lowered when the device cannot keep up. */
+  private ratio = Math.min(window.devicePixelRatio || 1, 2);
+  private frameMs = 16;
+  private frameCount = 0;
+  /** The overlay is only redrawn when the view or what it shows has changed. */
+  private overlayKey = '';
+  private overlayStale = true;
   private meteor!: THREE.Mesh;
   private meteorT = -1;
   private meteorNext = 4;
@@ -203,8 +213,14 @@ export class Globe {
     this.spinning = !this.reduced;
 
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(this.ratio);
     this.renderer.setClearColor(0x000000, 0);
+    // names drawn before the web font arrived are redrawn once it has
+    void document.fonts?.ready.then(() => {
+      for (const l of this.labels) l.width = undefined;
+      this.overlayStale = true;
+      this.invalidate();
+    });
 
 
     this.labelCanvas.className = 'globe-labels';
@@ -260,8 +276,11 @@ export class Globe {
     const loader = new THREE.TextureLoader();
     const load = (file: string, color: boolean) => {
       const t = loader.load(`${import.meta.env.BASE_URL}textures/${file}`, () => this.invalidate());
-      if (color) t.colorSpace = THREE.SRGBColorSpace;
-      t.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+      if (color) {
+        t.colorSpace = THREE.SRGBColorSpace;
+        // only the picture needs sharpening toward the limb, and 4 taps is plenty for it
+        t.anisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
+      }
       return t;
     };
     const earth = new THREE.Mesh(
@@ -343,6 +362,7 @@ export class Globe {
         .map(makeCountry)
         .filter((c): c is Country => c !== null);
       this.labels = this.countries.map((c) => c.label).sort((a, b) => b.area - a.area);
+      this.overlayStale = true;
       this.resolveReady();
       const lines = mesh(topo, topo.objects.countries, (a: unknown, b: unknown) => a !== b);
       const pts: number[] = [];
@@ -403,14 +423,39 @@ export class Globe {
           col = mix(col, vec3(0.12, 0.50, 0.60), smoothstep(0.5, 0.9, q.y) * 0.6);
           gl_FragColor = vec4(col, cloud * 0.45);
         }`,
-      transparent: true,
+      blending: THREE.NoBlending,
       depthTest: false,
       depthWrite: false,
     });
     const nebula = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.nebulaMat);
     nebula.frustumCulled = false;
-    nebula.renderOrder = -2;
-    this.scene.add(nebula);
+    this.nebulaScene.add(nebula);
+
+    // the small nebula picture, stretched over the whole view behind everything else
+    const backdrop = new THREE.Mesh(
+      new THREE.PlaneGeometry(2, 2),
+      new THREE.ShaderMaterial({
+        uniforms: { uMap: { value: this.nebulaTarget.texture } },
+        vertexShader: `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = vec4(position.xy, 1.0, 1.0);
+          }`,
+        fragmentShader: `
+          varying vec2 vUv;
+          uniform sampler2D uMap;
+          void main() {
+            gl_FragColor = texture2D(uMap, vUv);
+          }`,
+        transparent: true,
+        depthTest: false,
+        depthWrite: false,
+      }),
+    );
+    backdrop.frustumCulled = false;
+    backdrop.renderOrder = -2;
+    this.scene.add(backdrop);
 
     // Stars: scattered over the whole sky, with extra density along one band
     const COUNT = 9000;
@@ -609,6 +654,7 @@ export class Globe {
     this.cities = this.country
       ? cities.map((c) => ({ name: c.name, v: toVector(c.lon, c.lat), capital: c.capital }))
       : [];
+    this.overlayStale = true;
     this.invalidate();
   }
 
@@ -623,11 +669,13 @@ export class Globe {
 
   setPins(pins: Pin[]) {
     this.pins = pins;
+    this.overlayStale = true;
     this.invalidate();
   }
 
   setSelected(id: string | null) {
     this.selected = id;
+    this.overlayStale = true;
     this.invalidate();
   }
 
@@ -659,6 +707,8 @@ export class Globe {
     this.h = this.canvas.clientHeight;
     if (!this.w || !this.h) return;
     this.renderer.setSize(this.w, this.h, false);
+    this.nebulaTarget.setSize(Math.ceil(this.w / 3), Math.ceil(this.h / 3));
+    this.overlayStale = true;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.labelCanvas.width = Math.round(this.w * dpr);
     this.labelCanvas.height = Math.round(this.h * dpr);
@@ -690,6 +740,16 @@ export class Globe {
     const dt = this.last ? Math.min(50, now - this.last) : 16;
     this.last = now;
     let active = false;
+
+    // if frames keep arriving late, draw the globe at a lower resolution; it never goes back up
+    this.frameMs += (dt - this.frameMs) * 0.05;
+    if (++this.frameCount > 60 && this.frameMs > 19.5 && this.ratio > 1) {
+      this.ratio = Math.max(1, this.ratio - 0.25);
+      this.renderer.setPixelRatio(this.ratio);
+      this.starMat.uniforms.uPx.value = this.ratio;
+      this.frameCount = 0;
+      this.frameMs = 16;
+    }
 
     if (this.fly) {
       const f = this.fly;
@@ -732,8 +792,16 @@ export class Globe {
 
   private draw() {
     this.pose();
+    this.renderer.setRenderTarget(this.nebulaTarget);
+    this.renderer.render(this.nebulaScene, this.camera);
+    this.renderer.setRenderTarget(null);
     this.renderer.render(this.scene, this.camera);
-    this.drawLabels();
+    const key = `${this.centre[0]},${this.centre[1]},${this.camera.position.z}`;
+    if (this.overlayStale || key !== this.overlayKey) {
+      this.overlayKey = key;
+      this.overlayStale = false;
+      this.drawLabels();
+    }
   }
 
   /** Everything drawn over the globe: the chosen country, cities, event pins, country names. */
@@ -908,6 +976,8 @@ export class Globe {
     const hz = 1 / this.camera.position.z;
     const hr = Math.sqrt(1 - hz * hz);
     let front = false;
+    let px = 0;
+    let py = 0;
     g.beginPath();
     for (const { v } of c.rings) {
       for (let i = 0; i < v.length; i += 3) {
@@ -925,7 +995,11 @@ export class Globe {
         const sx = (((e[0] * x + e[4] * y + e[8] * z + e[12]) / cw + 1) / 2) * this.w;
         const sy = ((1 - (e[1] * x + e[5] * y + e[9] * z + e[13]) / cw) / 2) * this.h;
         if (i === 0) g.moveTo(sx, sy);
+        // coastlines carry far more points than pixels; skip those that would not show
+        else if (Math.abs(sx - px) + Math.abs(sy - py) < 0.75) continue;
         else g.lineTo(sx, sy);
+        px = sx;
+        py = sy;
       }
       g.closePath();
     }
