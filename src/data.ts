@@ -7,6 +7,10 @@ export interface HistoryEvent {
   lat: number;
   /** other present-day countries this event belongs to, besides the one its pin is in */
   also?: string[];
+  /** picture at the head of the card, a file in public/heroes */
+  hero?: { file: string; alt: string; credit: string };
+  /** words from the time, shown under the picture; `voice` is a reading of them, a file in public/narration */
+  quote?: { text: string; by: string; voice?: string };
   text: string[];
 }
 
@@ -88,6 +92,17 @@ export const ages: Age[] = [
       },
       {
         id: 'anyang',
+        hero: {
+          file: 'anyang.webp',
+          alt: 'Inscribed ox shoulder blades from Anyang, columns of small characters cut into pale bone.',
+          credit:
+            'Oracle bones from Yinxu, Anyang. Photo: Gary Lee Todd, CC0, via Wikimedia Commons.',
+        },
+        quote: {
+          text: 'Crack-making on the day jiashen, Que divined: Lady Hao’s childbearing will be good.',
+          by: 'Oracle bone inscription, reign of King Wu Ding',
+          voice: 'anyang.mp3',
+        },
         when: 'c. 1250 BCE',
         title: 'Oracle bones at Anyang',
         place: 'Yin (Anyang), China',
@@ -159,6 +174,17 @@ export const ages: Age[] = [
       },
       {
         id: 'qin',
+        hero: {
+          file: 'qin.webp',
+          alt: 'Life-size terracotta soldiers standing in close ranks, each face different.',
+          credit:
+            'Terracotta Army, Pit 1, near Xi’an. Photo: Gary Lee Todd, CC0, via Wikimedia Commons.',
+        },
+        quote: {
+          text: 'Weights and measures were made uniform; carts ran on axles of one width; writing was set down in one script.',
+          by: 'Sima Qian, Records of the Grand Historian',
+          voice: 'qin.mp3',
+        },
         when: '221 BCE',
         title: 'Qin unifies China',
         place: 'Xianyang, China',
@@ -241,6 +267,17 @@ export const ages: Age[] = [
       },
       {
         id: 'changan',
+        hero: {
+          file: 'changan.webp',
+          alt: 'Tang wall painting of court officials in wide-sleeved robes receiving foreign envoys.',
+          credit:
+            'Envoys received at the Tang court, wall painting from the tomb of Li Xian, 706. Public domain, via Wikimedia Commons.',
+        },
+        quote: {
+          text: 'A hundred, a thousand houses, laid out like a chessboard; twelve avenues, straight as the rows of a vegetable plot.',
+          by: 'Bai Juyi, looking over Chang’an',
+          voice: 'changan.mp3',
+        },
         when: 'c. 700',
         title: 'Chang’an, capital of the Tang',
         place: 'Chang’an (Xi’an), China',
@@ -324,6 +361,17 @@ export const ages: Age[] = [
       },
       {
         id: 'bi-sheng',
+        hero: {
+          file: 'bi-sheng.webp',
+          alt: 'Ink painting of a crowded arched bridge over a river, with boats, stalls and shops.',
+          credit:
+            'Zhang Zeduan, Along the River During the Qingming Festival (detail), early 12th century. Public domain, via Wikimedia Commons.',
+        },
+        quote: {
+          text: 'To print only two or three copies, this method is neither simple nor easy. But to print hundreds or thousands, it is marvellously fast.',
+          by: 'Shen Kuo, Dream Pool Essays, c. 1088',
+          voice: 'bi-sheng.mp3',
+        },
         when: 'c. 1040',
         title: 'Bi Sheng invents movable type',
         place: 'Kaifeng, Song China',
@@ -399,6 +447,17 @@ export const ages: Age[] = [
       },
       {
         id: 'zheng-he',
+        hero: {
+          file: 'zheng-he.webp',
+          alt: 'Woodblock print of large many-masted ships with ribbed sails riding heavy waves.',
+          credit:
+            'Zheng He’s ships, Chinese woodblock print, early 17th century (detail, tinted). Public domain, via Wikimedia Commons.',
+        },
+        quote: {
+          text: 'We have traversed more than one hundred thousand li of immense water spaces, and have beheld in the ocean huge waves like mountains rising sky-high.',
+          by: 'Zheng He and his companions, inscription at Changle, 1431',
+          voice: 'zheng-he.mp3',
+        },
         also: ['Sri Lanka', 'India', 'Kenya', 'Indonesia'],
         when: '1405',
         title: 'Zheng He’s fleets set sail',
@@ -606,6 +665,17 @@ export const ages: Age[] = [
       },
       {
         id: 'opium-war',
+        hero: {
+          file: 'opium-war.webp',
+          alt: 'Painting of a Chinese war junk exploding in a bay while a paddle steamer stands off to the right.',
+          credit:
+            'Edward Duncan, the steamship Nemesis destroying Chinese war junks in Anson’s Bay, 1843 (detail). Public domain, via Wikimedia Commons.',
+        },
+        quote: {
+          text: 'Suppose there were people from another country who carried opium for sale to England and seduced your people into buying and smoking it; certainly your honourable ruler would deeply hate it.',
+          by: 'Lin Zexu, letter to Queen Victoria, 1839',
+          voice: 'opium-war.mp3',
+        },
         also: ['United Kingdom'],
         when: '1839',
         title: 'The First Opium War',
@@ -776,6 +846,17 @@ export const ages: Age[] = [
       },
       {
         id: 'beijing-1949',
+        hero: {
+          file: 'beijing-1949.webp',
+          alt: 'Mao Zedong reads from a sheet of paper into a microphone, officials standing beside him.',
+          credit:
+            'Mao Zedong proclaims the People’s Republic, Beijing, 1 October 1949. Public domain, via Wikimedia Commons.',
+        },
+        quote: {
+          text: 'Ours will no longer be a nation subject to insult and humiliation. We have stood up.',
+          by: 'Mao Zedong, 21 September 1949',
+          voice: 'beijing-1949.mp3',
+        },
         when: '1949',
         title: 'The People’s Republic of China',
         place: 'Beijing, China',

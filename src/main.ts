@@ -27,6 +27,8 @@ const eventCountries = new Map<string, string[]>();
 /** Capital first, then up to two other large cities, for each country that has any. */
 const countryCities = new Map<string, City[]>();
 
+const music = new Music();
+
 const globe = new Globe(
   document.getElementById('globe') as HTMLCanvasElement,
   (ids) => openFromGlobe(ids),
@@ -35,6 +37,7 @@ const globe = new Globe(
 );
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const escAttr = (s: string) => esc(s).replace(/"/g, '&quot;');
 
 function countryEvents(name: string): HistoryEvent[] {
   return timeline.filter((t) => eventCountries.get(t.event.id)?.includes(name)).map((t) => t.event);
@@ -71,7 +74,7 @@ function markAge(scroll: boolean) {
   });
 }
 
-const CREDIT = `<p class="credit">Music: excerpts from “Meditation Impromptu 01”, “Ancient Rite”, “Tea Roots” and “Dreams Become Real” by Kevin MacLeod (incompetech.com), licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">Creative Commons Attribution</a>. Earth imagery: NASA Blue Marble. Borders: Natural Earth.</p>`;
+const CREDIT = `<p class="credit">Music: excerpts from “Meditation Impromptu 01”, “Ancient Rite”, “Tea Roots” and “Dreams Become Real” by Kevin MacLeod (incompetech.com), licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">Creative Commons Attribution</a>. Quotes read with the Kokoro voice “George”. Earth imagery: NASA Blue Marble. Borders: Natural Earth.</p>`;
 
 function eventRows(events: HistoryEvent[]) {
   return `
@@ -104,6 +107,34 @@ function citiesLine(country: string) {
   return `<p class="cities">${parts.join('<span class="cities-gap"></span>')}</p>`;
 }
 
+/** The picture at the head of a card, with the event's heading laid over its foot. */
+function heroFigure(ev: HistoryEvent, heading: string) {
+  if (!ev.hero) return '';
+  return `
+    <div class="hero">
+      <img src="${import.meta.env.BASE_URL}heroes/${ev.hero.file}" alt="${escAttr(ev.hero.alt)}" width="1200" height="675" decoding="async" />
+      <div class="hero-head">${heading}</div>
+    </div>`;
+}
+
+/** The quote under the picture, with a button that reads it aloud when a reading exists. */
+function motto(ev: HistoryEvent) {
+  if (!ev.quote) return '';
+  const speak = ev.quote.voice
+    ? `<button class="speak" data-speak aria-pressed="false" aria-label="Hear the quote read aloud">
+         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+           <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor" stroke="none" />
+           <path class="sound-waves" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11" />
+         </svg>
+       </button>`
+    : '';
+  return `
+    <figure class="motto">
+      <blockquote>“${esc(ev.quote.text)}”</blockquote>
+      <figcaption>${esc(ev.quote.by)}${speak}</figcaption>
+    </figure>`;
+}
+
 function renderSheet() {
   if (eventId !== null) {
     const walk = walkEvents();
@@ -120,16 +151,20 @@ function renderSheet() {
              <span class="step-when">${esc(target.when)}</span>
            </button>`
         : '<span></span>';
+    const heading = `
+        <p class="detail-when">${esc(ev.when)}</p>
+        <h2>${esc(ev.title)}</h2>
+        <p class="detail-place">${esc(ev.place)}</p>`;
     sheetEl.innerHTML = `
       <article class="detail">
         <button class="back" data-back>
           <svg viewBox="0 0 10 16" width="8" height="13" aria-hidden="true"><path d="M8 2 2 8l6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           ${esc(backTo)}
         </button>
-        <p class="detail-when">${esc(ev.when)}</p>
-        <h2>${esc(ev.title)}</h2>
-        <p class="detail-place">${esc(ev.place)}</p>
+        ${heroFigure(ev, heading) || heading}
+        ${motto(ev)}
         ${ev.text.map((p) => `<p class="body">${esc(p)}</p>`).join('')}
+        ${ev.hero ? `<p class="hero-credit">${esc(ev.hero.credit)}</p>` : ''}
         <nav class="steps" aria-label="Neighbouring events">
           ${step('Earlier', prev)}
           ${step('Later', next)}
@@ -177,6 +212,7 @@ function syncGlobe() {
 function openAge(index: number, fly = true) {
   view = { kind: 'age', index };
   eventId = null;
+  hush();
   markAge(true);
   renderSheet();
   syncGlobe();
@@ -189,6 +225,7 @@ function openAge(index: number, fly = true) {
 function openCountry(name: string) {
   view = { kind: 'country', name };
   eventId = null;
+  hush();
   markAge(false);
   renderSheet();
   syncGlobe();
@@ -215,6 +252,7 @@ function openEvent(id: string) {
   eventId = id;
   markAge(ageChanged);
   renderSheet();
+  narrate(hit.event, false);
   syncGlobe();
   globe.flyTo(hit.event.lon, hit.event.lat);
   hintEl.classList.add('is-gone');
@@ -233,8 +271,22 @@ sheetEl.addEventListener('click', (e) => {
     sheetEl.focus({ preventScroll: true });
     return;
   }
+  if (target.closest('[data-speak]')) {
+    const hit = timeline.find((t) => t.event.id === eventId);
+    if (!hit) return;
+    if (voice && !voice.paused) {
+      // stopping a reading also turns off reading on arrival, until the button is pressed again
+      savePref(VOICE_KEY, 'off');
+      hush();
+    } else {
+      savePref(VOICE_KEY, 'on');
+      narrate(hit.event, true);
+    }
+    return;
+  }
   if (target.closest('[data-back]')) {
     eventId = null;
+    hush();
     renderSheet();
     syncGlobe();
     sheetEl.focus({ preventScroll: true });
@@ -278,24 +330,60 @@ void globe.ready.then(() => {
   else if (view.kind === 'country') renderSheet();
 });
 
+/* ---------- the quote, read aloud ---------- */
+
+const VOICE_KEY = 'turning-world-voice';
+let voice: HTMLAudioElement | null = null;
+
+function markSpeaking(on: boolean) {
+  sheetEl.querySelector('[data-speak]')?.setAttribute('aria-pressed', String(on));
+}
+
+/** Stop any reading and let the music come back up. */
+function hush() {
+  if (voice) {
+    voice.onended = voice.onerror = null;
+    voice.pause();
+    voice = null;
+  }
+  music.duck(false);
+  markSpeaking(false);
+}
+
+/** Read the event's quote. On arrival at a card this respects the visitor's choice; the button always reads. */
+function narrate(ev: HistoryEvent, asked: boolean) {
+  hush();
+  if (!ev.quote?.voice) return;
+  if (!asked && readPref(VOICE_KEY) === 'off') return;
+  const audio = new Audio(`${import.meta.env.BASE_URL}narration/${ev.quote.voice}`);
+  voice = audio;
+  const done = () => {
+    if (voice === audio) hush();
+  };
+  audio.onended = audio.onerror = done;
+  music.duck(true);
+  markSpeaking(true);
+  // refused when the card was not opened by a touch or key press; the button still works
+  audio.play().catch(done);
+}
+
 /* ---------- music ---------- */
 
-const music = new Music();
 const soundBtn = document.getElementById('sound')!;
 const vibesEl = document.getElementById('vibes')!;
 const MUSIC_KEY = 'turning-world-music';
 
-function readPref() {
+function readPref(key = MUSIC_KEY) {
   try {
-    return localStorage.getItem(MUSIC_KEY);
+    return localStorage.getItem(key);
   } catch {
     return null;
   }
 }
 
-function savePref(value: string) {
+function savePref(key: string, value: string) {
   try {
-    localStorage.setItem(MUSIC_KEY, value);
+    localStorage.setItem(key, value);
   } catch {
     /* private mode: the choice just won't be remembered */
   }
@@ -320,7 +408,7 @@ function toggleVibes(open: boolean) {
 
 /** Only the chosen loop is downloaded; the others stay on the server until picked. */
 async function chooseVibe(id: string, remember: boolean) {
-  if (remember) savePref(id);
+  if (remember) savePref(MUSIC_KEY, id);
   if (id === 'off') {
     music.stop();
     renderVibes();

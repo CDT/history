@@ -24,6 +24,7 @@ export const VIBES: Vibe[] = [
 
 const OVERLAP = 2.6; // seconds the fade-out shares with the next fade-in
 const VOLUME = 0.9;
+const DUCKED = 0.22; // share of the volume left while a quote is being read
 
 export class Music {
   private ctx: AudioContext | null = null;
@@ -33,6 +34,7 @@ export class Music {
   private timer = 0;
   private nextAt = 0;
   private currentId: string | null = null;
+  private level = 1;
 
   /** id of the loop that is playing, or null when silent */
   get current() {
@@ -72,7 +74,7 @@ export class Music {
       if (this.currentId !== id) return true; // the visitor has already moved on
       // a fresh gain per loop, so the previous one can finish fading on its own
       this.master = ctx.createGain();
-      this.master.gain.value = VOLUME;
+      this.master.gain.value = VOLUME * this.level;
       this.master.connect(ctx.destination);
       this.nextAt = ctx.currentTime + 0.15;
       this.queue(buffer, id);
@@ -82,6 +84,17 @@ export class Music {
       if (this.currentId === id) this.currentId = null;
       return false;
     }
+  }
+
+  /** Drop the music under a voice, or bring it back. */
+  duck(on: boolean) {
+    this.level = on ? DUCKED : 1;
+    if (!this.ctx || this.currentId === null) return;
+    const gain = this.master.gain;
+    const t = this.ctx.currentTime;
+    gain.cancelScheduledValues(t);
+    gain.setValueAtTime(gain.value, t);
+    gain.linearRampToValueAtTime(VOLUME * this.level, t + (on ? 0.4 : 1.4));
   }
 
   stop() {

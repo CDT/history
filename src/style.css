@@ -444,6 +444,158 @@ ol {
   background: var(--cinnabar);
 }
 
+/* a framed picture, then words from the time, as on a card */
+
+.hero {
+  position: relative;
+  margin: 6px 0 4px;
+  overflow: hidden;
+  border-radius: 6px;
+  border: 1px solid rgba(217, 164, 65, 0.55);
+  box-shadow:
+    0 0 0 3px var(--panel),
+    0 0 0 4px rgba(217, 164, 65, 0.28),
+    0 14px 32px rgba(3, 6, 24, 0.5);
+  background: var(--night);
+}
+
+.hero img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  animation: hero-in 9s ease-out both;
+}
+
+.hero-head {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 44px 16px 12px;
+  background: linear-gradient(
+    rgba(10, 15, 40, 0) 0%,
+    rgba(10, 15, 40, 0.5) 40%,
+    rgba(10, 15, 40, 0.93) 100%
+  );
+  text-shadow: 0 1px 6px rgba(3, 6, 24, 0.9);
+}
+
+.hero-head .detail-when {
+  margin-top: 0;
+  font-size: 1.1875rem;
+}
+
+.hero-head h2 {
+  font-size: 1.75rem;
+  margin: 0 0 2px;
+}
+
+.hero-head .detail-place {
+  margin-bottom: 0;
+  font-size: 0.9375rem;
+  color: var(--bone);
+}
+
+@keyframes hero-in {
+  from {
+    opacity: 0;
+    transform: scale(1.08);
+  }
+  12% {
+    opacity: 1;
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+.motto {
+  margin: 20px 0 22px;
+  padding: 0 6px;
+  text-align: center;
+}
+
+.motto::before,
+.motto::after {
+  content: '◆';
+  display: block;
+  width: 9rem;
+  margin: 0 auto;
+  font-size: 0.5625rem;
+  line-height: 1;
+  color: var(--gold);
+  background: linear-gradient(
+      90deg,
+      transparent,
+      var(--gold) 40%,
+      transparent 40% 60%,
+      var(--gold) 60%,
+      transparent
+    )
+    center / 100% 1px no-repeat;
+  opacity: 0.85;
+}
+
+.motto blockquote {
+  margin: 14px 0 8px;
+  font-family: var(--display);
+  font-style: italic;
+  font-size: 1.3125rem;
+  line-height: 1.38;
+  color: var(--bone);
+  text-wrap: balance;
+}
+
+.motto figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 0.9375rem;
+  line-height: 1.3;
+  color: var(--gold);
+}
+
+.speak {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -6px -8px -6px 0;
+  border-radius: 50%;
+  color: var(--bone);
+  background: radial-gradient(circle, rgba(217, 164, 65, 0.14) 0 16px, transparent 16.5px);
+}
+
+.speak[aria-pressed='true'] {
+  color: var(--gold);
+}
+
+.speak[aria-pressed='false'] .sound-waves {
+  opacity: 0.6;
+}
+
+.speak[aria-pressed='true'] .sound-waves {
+  animation: speaking 1.3s ease-in-out infinite;
+}
+
+@keyframes speaking {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.hero-credit {
+  margin-top: 16px;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--bone-dim);
+}
+
 .body {
   font-size: 1.125rem;
   line-height: 1.55;
@@ -531,5 +683,6 @@ ol {
   * {
     scroll-behavior: auto !important;
     transition: none !important;
+    animation: none !important;
   }
 }
