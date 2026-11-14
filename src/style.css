@@ -320,6 +320,21 @@ ol {
   margin: 2px 0 10px;
 }
 
+.cities {
+  margin: -4px 0 12px;
+  color: var(--bone);
+}
+
+.cities-label {
+  color: var(--bone-dim);
+  margin-right: 4px;
+}
+
+.cities-gap {
+  display: inline-block;
+  width: 18px;
+}
+
 .summary {
   color: var(--bone);
   max-width: 32rem;

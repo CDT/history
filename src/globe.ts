@@ -1,6 +1,21 @@
 import * as THREE from 'three';
 import { feature, mesh } from 'topojson-client';
 
+export interface City {
+  name: string;
+  lon: number;
+  lat: number;
+  capital: boolean;
+}
+
+interface Cluster {
+  x: number;
+  y: number;
+  /** events at this spot, in the order they were given */
+  ids: string[];
+  selected: boolean;
+}
+
 export interface Pin {
   id: string;
   lon: number;
@@ -29,7 +44,62 @@ interface Label {
   v: THREE.Vector3;
   /** rough land area in square degrees, used to decide which names appear first */
   area: number;
+  lon: number;
+  lat: number;
+  /** width or height of the largest landmass in degrees, whichever is greater */
+  span: number;
   width?: number;
+}
+
+interface Ring {
+  /** unit-sphere positions, x y z per vertex */
+  v: Float32Array;
+  ll: number[][];
+  poly: number;
+  hole: boolean;
+}
+
+interface Country {
+  name: string;
+  rings: Ring[];
+  bbox: [number, number, number, number];
+  label: Label;
+}
+
+function makeCountry(f: any): Country | null {
+  const label = makeLabel(f);
+  if (!label) return null;
+  const geom = f.geometry;
+  const polys: number[][][][] = geom.type === 'Polygon' ? [geom.coordinates] : geom.coordinates;
+  const rings: Ring[] = [];
+  const bbox: [number, number, number, number] = [180, 90, -180, -90];
+  polys.forEach((poly, pi) =>
+    poly.forEach((ll, ri) => {
+      const v = new Float32Array(ll.length * 3);
+      ll.forEach(([lon, lat], i) => {
+        const p = toVector(lon, lat);
+        v.set([p.x, p.y, p.z], i * 3);
+        if (ri === 0) {
+          bbox[0] = Math.min(bbox[0], lon);
+          bbox[1] = Math.min(bbox[1], lat);
+          bbox[2] = Math.max(bbox[2], lon);
+          bbox[3] = Math.max(bbox[3], lat);
+        }
+      });
+      rings.push({ v, ll, poly: pi, hole: ri > 0 });
+    }),
+  );
+  return { name: label.name, rings, bbox, label };
+}
+
+function inRing(ring: number[][], lon: number, lat: number) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if (yi > lat !== yj > lat && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
 }
 
 /** Name, anchor point and size for one country; the name sits on its largest landmass. */
@@ -39,14 +109,22 @@ function makeLabel(f: any): Label | null {
   if (!name || !geom) return null;
   const polys: number[][][][] = geom.type === 'Polygon' ? [geom.coordinates] : geom.coordinates;
   let total = 0;
-  let best: { area: number; lon: number; lat: number } | null = null;
+  let best: { area: number; lon: number; lat: number; span: number } | null = null;
   for (const poly of polys) {
     const ring = poly[0];
     let a = 0;
     let cx = 0;
     let cy = 0;
+    let minX = 180;
+    let maxX = -180;
+    let minY = 90;
+    let maxY = -90;
     for (let i = 0; i < ring.length - 1; i++) {
       const [x0, y0] = ring[i];
+      minX = Math.min(minX, x0);
+      maxX = Math.max(maxX, x0);
+      minY = Math.min(minY, y0);
+      maxY = Math.max(maxY, y0);
       const [x1, y1] = ring[i + 1];
       const k = x0 * y1 - x1 * y0;
       a += k;
@@ -58,39 +136,11 @@ function makeLabel(f: any): Label | null {
     const lat = cy / (3 * a);
     const area = Math.abs(a / 2) * Math.cos(lat * RAD);
     total += area;
-    if (!best || area > best.area) best = { area, lon, lat };
+    const span = Math.max((maxX - minX) * Math.cos(lat * RAD), maxY - minY);
+    if (!best || area > best.area) best = { area, lon, lat, span };
   }
   if (!best) return null;
-  return { name, v: toVector(best.lon, best.lat), area: total };
-}
-
-function pinTexture(selected: boolean) {
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const g = c.getContext('2d')!;
-  const dot = (r: number, fill: string) => {
-    g.beginPath();
-    g.arc(64, 64, r, 0, Math.PI * 2);
-    g.fillStyle = fill;
-    g.fill();
-  };
-  if (selected) {
-    g.beginPath();
-    g.arc(64, 64, 58, 0, Math.PI * 2);
-    g.strokeStyle = '#ff8266';
-    g.lineWidth = 6;
-    g.stroke();
-    dot(36, '#0f1738');
-    dot(30, '#e0553a');
-    dot(12, '#fff4dc');
-  } else {
-    dot(60, 'rgba(8, 12, 36, 0.9)');
-    dot(46, '#f2b84b');
-    dot(18, '#fff4dc');
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
+  return { name, v: toVector(best.lon, best.lat), area: total, lon: best.lon, lat: best.lat, span: best.span };
 }
 
 export class Globe {
@@ -99,10 +149,8 @@ export class Globe {
   private camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 100);
   private tilt = new THREE.Group();
   private spin = new THREE.Group();
-  private pinGroup = new THREE.Group();
-  private sprites = new Map<string, THREE.Sprite>();
-  private pinMat: THREE.SpriteMaterial;
-  private selMat: THREE.SpriteMaterial;
+  /** pins as last drawn, close ones merged; used for hit-testing taps */
+  private clusters: Cluster[] = [];
 
   /** Longitude and latitude at the centre of the view. */
   private centre: [number, number] = [45, 22];
@@ -121,8 +169,15 @@ export class Globe {
   private labels: Label[] = [];
   private labelCanvas = document.createElement('canvas');
   private labelCtx = this.labelCanvas.getContext('2d')!;
-  private labelsShown = false;
   private tmp = new THREE.Vector3();
+  private mat = new THREE.Matrix4();
+  private countries: Country[] = [];
+  private country: Country | null = null;
+  private cities: { name: string; v: THREE.Vector3; capital: boolean }[] = [];
+  private storyLines: THREE.LineSegments | null = null;
+  private resolveReady!: () => void;
+  /** Resolves once country shapes have loaded and countries can be looked up. */
+  readonly ready = new Promise<void>((r) => (this.resolveReady = r));
   private baseDist = 4;
   private zoom = 1;
   private pointers = new Map<number, { x: number; y: number }>();
@@ -135,13 +190,14 @@ export class Globe {
   private spinning: boolean;
   private reduced: boolean;
   private vel: [number, number] = [0, 0];
-  private fly: { from: [number, number]; to: [number, number]; t: number; dur: number } | null = null;
+  private fly: { from: [number, number]; to: [number, number]; t: number; dur: number; z0: number; z1: number } | null = null;
   private drag: { x: number; y: number; moved: number; t: number } | null = null;
 
   constructor(
     private canvas: HTMLCanvasElement,
-    private onPick: (id: string) => void,
+    private onPick: (ids: string[]) => void,
     private onTouch: () => void,
+    private onCountry: (name: string) => void,
   ) {
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.spinning = !this.reduced;
@@ -150,8 +206,6 @@ export class Globe {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setClearColor(0x000000, 0);
 
-    this.pinMat = new THREE.SpriteMaterial({ map: pinTexture(false), transparent: true });
-    this.selMat = new THREE.SpriteMaterial({ map: pinTexture(true), transparent: true });
 
     this.labelCanvas.className = 'globe-labels';
     this.labelCanvas.setAttribute('aria-hidden', 'true');
@@ -183,6 +237,7 @@ export class Globe {
       (e) => {
         e.preventDefault();
         this.spinning = false;
+        this.fly = null;
         this.onTouch();
         this.zoom *= Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015));
         this.applyZoom();
@@ -221,7 +276,6 @@ export class Globe {
       }),
     );
     this.spin.add(earth);
-    this.spin.add(this.pinGroup);
 
     // Sunlight from the upper left, with enough fill that no region is lost in shadow
     scene.add(new THREE.AmbientLight(0xffffff, 1.5));
@@ -285,10 +339,11 @@ export class Globe {
     // Country borders arrive after first paint
     import('world-atlas/countries-50m.json').then((mod) => {
       const topo = (mod.default ?? mod) as any;
-      this.labels = ((feature(topo, topo.objects.countries) as any).features as any[])
-        .map(makeLabel)
-        .filter((l): l is Label => l !== null)
-        .sort((a, b) => b.area - a.area);
+      this.countries = ((feature(topo, topo.objects.countries) as any).features as any[])
+        .map(makeCountry)
+        .filter((c): c is Country => c !== null);
+      this.labels = this.countries.map((c) => c.label).sort((a, b) => b.area - a.area);
+      this.resolveReady();
       const lines = mesh(topo, topo.objects.countries, (a: unknown, b: unknown) => a !== b);
       const pts: number[] = [];
       for (const line of lines.coordinates) {
@@ -488,42 +543,105 @@ export class Globe {
     }
   }
 
+  hasCountry(name: string) {
+    return this.countries.some((c) => c.name === name);
+  }
+
+  /** The country containing a point, or the nearest one when the point is just offshore. */
+  countryAt(lon: number, lat: number): string | null {
+    for (const c of this.countries) {
+      const b = c.bbox;
+      if (lon < b[0] || lon > b[2] || lat < b[1] || lat > b[3]) continue;
+      const hit = c.rings.some(
+        (r) =>
+          !r.hole &&
+          inRing(r.ll, lon, lat) &&
+          !c.rings.some((h) => h.hole && h.poly === r.poly && inRing(h.ll, lon, lat)),
+      );
+      if (hit) return c.name;
+    }
+    const reach = 1.2;
+    const k = Math.cos(lat * RAD);
+    let best: string | null = null;
+    let bestD = reach * reach;
+    for (const c of this.countries) {
+      const b = c.bbox;
+      if (lon < b[0] - reach || lon > b[2] + reach || lat < b[1] - reach || lat > b[3] + reach) continue;
+      for (const r of c.rings) {
+        if (r.hole) continue;
+        for (const [x, y] of r.ll) {
+          const d = ((x - lon) * k) ** 2 + (y - lat) ** 2;
+          if (d < bestD) {
+            bestD = d;
+            best = c.name;
+          }
+        }
+      }
+    }
+    return best;
+  }
+
+  /** Outline in gold the countries that have something to read. */
+  setStoryCountries(names: string[]) {
+    if (this.storyLines) this.spin.remove(this.storyLines);
+    const wanted = new Set(names);
+    const pts: number[] = [];
+    for (const c of this.countries) {
+      if (!wanted.has(c.name)) continue;
+      for (const { v } of c.rings) {
+        for (let i = 0; i + 5 < v.length; i += 3) pts.push(v[i], v[i + 1], v[i + 2], v[i + 3], v[i + 4], v[i + 5]);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    this.storyLines = new THREE.LineSegments(
+      geo,
+      new THREE.LineBasicMaterial({ color: 0xf2b84b, transparent: true, opacity: 0.85 }),
+    );
+    this.storyLines.scale.setScalar(1.0025);
+    this.spin.add(this.storyLines);
+    this.invalidate();
+  }
+
+  /** Highlight one country, or none, and mark its capital and main cities. */
+  setCountry(name: string | null, cities: City[] = []) {
+    this.country = name ? (this.countries.find((c) => c.name === name) ?? null) : null;
+    this.cities = this.country
+      ? cities.map((c) => ({ name: c.name, v: toVector(c.lon, c.lat), capital: c.capital }))
+      : [];
+    this.invalidate();
+  }
+
+  /** Turn to a country and zoom so that it fills a good part of the view. */
+  flyToCountry(name: string) {
+    const c = this.countries.find((x) => x.name === name);
+    if (!c) return;
+    // only choose a zoom from the full-globe view; once the visitor has zoomed, their level stays
+    const fit = Math.max(1, Math.min(3, 0.42 / Math.sin(Math.min(90, c.label.span / 2) * RAD)));
+    this.flyTo(c.label.lon, c.label.lat, this.zoom > 1.05 ? this.zoom : fit);
+  }
+
   setPins(pins: Pin[]) {
     this.pins = pins;
-    this.pinGroup.clear();
-    this.sprites.clear();
-    for (const pin of pins) {
-      const s = new THREE.Sprite(this.pinMat);
-      s.position.copy(toVector(pin.lon, pin.lat, 1.02));
-      this.pinGroup.add(s);
-      this.sprites.set(pin.id, s);
-    }
-    this.stylePins();
     this.invalidate();
   }
 
   setSelected(id: string | null) {
     this.selected = id;
-    this.stylePins();
     this.invalidate();
   }
 
-  private stylePins() {
-    for (const [id, s] of this.sprites) {
-      const on = id === this.selected;
-      s.material = on ? this.selMat : this.pinMat;
-      s.scale.setScalar((on ? 34 : 15) / this.rPx);
-      s.renderOrder = on ? 2 : 1;
-    }
-  }
-
-  flyTo(lon: number, lat: number) {
+  flyTo(lon: number, lat: number, zoom?: number) {
     this.spinning = false;
     this.vel = [0, 0];
     const to: [number, number] = [lon, this.clampTilt(lat)];
     if (this.reduced) {
       this.centre = to;
       this.fly = null;
+      if (zoom) {
+        this.zoom = zoom;
+        this.applyZoom();
+      }
     } else {
       // take the short way round
       const from: [number, number] = [this.centre[0], this.centre[1]];
@@ -531,7 +649,7 @@ export class Globe {
       if (d > 180) d -= 360;
       if (d < -180) d += 360;
       to[0] = from[0] + d;
-      this.fly = { from, to, t: 0, dur: 500 + Math.min(700, Math.abs(d) * 5) };
+      this.fly = { from, to, t: 0, dur: 500 + Math.min(700, Math.abs(d) * 5), z0: this.zoom, z1: zoom ?? this.zoom };
     }
     this.invalidate();
   }
@@ -560,7 +678,6 @@ export class Globe {
     const dist = 1 + (this.baseDist - 1) / this.zoom;
     this.camera.position.set(0, 0, dist);
     this.rPx = this.h / 2 / Math.tan((FOV / 2) * RAD) / Math.sqrt(dist * dist - 1);
-    this.stylePins();
     this.invalidate();
   }
 
@@ -579,6 +696,10 @@ export class Globe {
       f.t = Math.min(1, f.t + dt / f.dur);
       const e = f.t < 0.5 ? 4 * f.t ** 3 : 1 - (-2 * f.t + 2) ** 3 / 2;
       this.centre = [f.from[0] + (f.to[0] - f.from[0]) * e, f.from[1] + (f.to[1] - f.from[1]) * e];
+      if (f.z1 !== f.z0) {
+        this.zoom = f.z0 + (f.z1 - f.z0) * e;
+        this.applyZoom();
+      }
       if (f.t >= 1) this.fly = null;
       else active = true;
     } else if (this.spinning && !this.drag) {
@@ -615,26 +736,21 @@ export class Globe {
     this.drawLabels();
   }
 
-  /** Country names, shown once zoomed in; bigger countries first, never overlapping. */
+  /** Everything drawn over the globe: the chosen country, cities, event pins, country names. */
   private drawLabels() {
     const g = this.labelCtx;
-    const fade = Math.min(1, (this.zoom - LABEL_ZOOM) / 0.3);
-    if (fade <= 0 || !this.labels.length) {
-      if (this.labelsShown) g.clearRect(0, 0, this.w, this.h);
-      this.labelsShown = false;
-      return;
-    }
     g.clearRect(0, 0, this.w, this.h);
-    this.labelsShown = true;
+    if (this.country) this.drawCountry(g, this.country);
+    const clusters = (this.clusters = this.clusterPins());
+    const taken = this.drawCities(g, clusters);
+    this.drawPins(g, clusters);
 
+    // country names appear once zoomed in; bigger countries first, never overlapping
+    const fade = Math.min(1, (this.zoom - LABEL_ZOOM) / 0.3);
+    if (fade <= 0 || !this.labels.length) return;
     const horizon = 1 / this.camera.position.z + 0.14;
     const z2 = this.zoom * this.zoom;
-    // keep names off the pins
-    const taken: number[][] = [];
-    for (const pin of this.pins) {
-      const p = this.project(pin);
-      if (p) taken.push([p[0] - 11, p[1] - 11, p[0] + 11, p[1] + 11]);
-    }
+    for (const c of clusters) taken.push([c.x - 13, c.y - 13, c.x + 13, c.y + 13]);
 
     g.textAlign = 'center';
     g.textBaseline = 'middle';
@@ -664,6 +780,180 @@ export class Globe {
       g.fillText(label.name, x, y);
     }
     g.globalAlpha = 1;
+  }
+
+  /** Merge event pins that would sit within a fingertip of each other on screen. */
+  private clusterPins(): Cluster[] {
+    const out: Cluster[] = [];
+    const order = new Map(this.pins.map((p, i) => [p.id, i]));
+    // the selected pin goes first so that it anchors its own cluster
+    const pins = [...this.pins].sort((a, b) => Number(b.id === this.selected) - Number(a.id === this.selected));
+    for (const pin of pins) {
+      const p = this.project(pin);
+      if (!p) continue;
+      const near = out.find((c) => Math.hypot(c.x - p[0], c.y - p[1]) < 24);
+      if (near) near.ids.push(pin.id);
+      else out.push({ x: p[0], y: p[1], ids: [pin.id], selected: pin.id === this.selected });
+    }
+    for (const c of out) c.ids.sort((a, b) => order.get(a)! - order.get(b)!);
+    return out;
+  }
+
+  private drawPins(g: CanvasRenderingContext2D, clusters: Cluster[]) {
+    const dot = (x: number, y: number, r: number, fill: string) => {
+      g.beginPath();
+      g.arc(x, y, r, 0, Math.PI * 2);
+      g.fillStyle = fill;
+      g.fill();
+    };
+    g.globalAlpha = 1;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    // the selected one last, so it is never covered
+    for (const c of [...clusters].sort((a, b) => Number(a.selected) - Number(b.selected))) {
+      const many = c.ids.length > 1;
+      const r = many ? 10 : 6.5;
+      if (c.selected) {
+        g.beginPath();
+        g.arc(c.x, c.y, r + 7, 0, Math.PI * 2);
+        g.strokeStyle = '#ff8266';
+        g.lineWidth = 1.6;
+        g.stroke();
+      }
+      dot(c.x, c.y, r + 2, 'rgba(8, 12, 36, 0.92)');
+      dot(c.x, c.y, r, c.selected ? '#e0553a' : '#f2b84b');
+      if (many) {
+        g.font = '700 12px "Alegreya Sans", system-ui, sans-serif';
+        g.fillStyle = c.selected ? '#fff4dc' : '#0f1738';
+        g.fillText(String(c.ids.length), c.x, c.y + 0.5);
+      } else {
+        dot(c.x, c.y, 2.4, '#fff4dc');
+      }
+    }
+  }
+
+  /**
+   * Capital (a star) and main cities (dots) of the chosen country, each with its name.
+   * A city that would sit on an event pin gives up its marker and keeps only its name;
+   * one that would sit on another city waits until the view is zoomed in.
+   * Returns the screen boxes used, so that country names can keep clear.
+   */
+  private drawCities(g: CanvasRenderingContext2D, clusters: Cluster[]): number[][] {
+    const boxes: number[][] = [];
+    const placed: number[][] = [];
+    const horizon = 1 / this.camera.position.z + 0.05;
+    const hits = (b: number[]) => boxes.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
+    g.globalAlpha = 1;
+    g.lineJoin = 'round';
+    g.textBaseline = 'middle';
+    for (const city of this.cities) {
+      const v = this.tmp.copy(city.v).applyMatrix4(this.spin.matrixWorld);
+      if (v.z < horizon) continue;
+      v.project(this.camera);
+      const x = ((v.x + 1) / 2) * this.w;
+      const y = ((1 - v.y) / 2) * this.h;
+      if (x < 0 || x > this.w || y < 0 || y > this.h) continue;
+      if (placed.some((q) => Math.hypot(q[0] - x, q[1] - y) < 18)) continue;
+      placed.push([x, y]);
+
+      const pin = clusters.find((c) => Math.hypot(c.x - x, c.y - y) < (c.ids.length > 1 ? 22 : 18));
+      g.strokeStyle = 'rgba(8, 12, 36, 0.9)';
+      if (!pin) {
+        g.beginPath();
+        if (city.capital) {
+          for (let i = 0; i < 10; i++) {
+            const r = i % 2 ? 3 : 7;
+            const a = -Math.PI / 2 + (i * Math.PI) / 5;
+            g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+          }
+          g.closePath();
+          g.fillStyle = '#ffd27a';
+        } else {
+          g.arc(x, y, 3.2, 0, Math.PI * 2);
+          g.fillStyle = '#fff4dc';
+        }
+        g.lineWidth = 2.5;
+        g.stroke();
+        g.fill();
+        boxes.push([x - 9, y - 9, x + 9, y + 9]);
+      }
+
+      // the name goes beside the marker, or beside the pin that replaced it
+      const text = pin && city.capital ? `\u2605 ${city.name}` : city.name;
+      const ax = pin ? pin.x : x;
+      const ay = pin ? pin.y : y;
+      const gap = pin ? (pin.ids.length > 1 ? 16 : 13) + (pin.selected ? 6 : 0) : 10;
+      g.font = `${city.capital ? 700 : 500} 13px "Alegreya Sans", system-ui, sans-serif`;
+      const width = g.measureText(text).width;
+      const right = [ax + gap - 2, ay - 9, ax + gap + width + 4, ay + 9];
+      const leftBox = [ax - gap - width - 4, ay - 9, ax - gap + 2, ay + 9];
+      const fitsRight = right[2] <= this.w && !hits(right);
+      const fitsLeft = leftBox[0] >= 0 && !hits(leftBox);
+      if (!fitsRight && !fitsLeft) continue;
+      g.textAlign = fitsRight ? 'left' : 'right';
+      const tx = fitsRight ? ax + gap : ax - gap;
+      g.lineWidth = 3.5;
+      g.strokeText(text, tx, ay);
+      g.fillStyle = '#fff4dc';
+      g.fillText(text, tx, ay);
+      boxes.push(fitsRight ? right : leftBox);
+    }
+    return boxes;
+  }
+
+  /** Fill and outline the chosen country on the overlay, following the globe as it turns. */
+  private drawCountry(g: CanvasRenderingContext2D, c: Country) {
+    const m = this.spin.matrixWorld.elements;
+    const e = this.mat.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse).elements;
+    const hz = 1 / this.camera.position.z;
+    const hr = Math.sqrt(1 - hz * hz);
+    let front = false;
+    g.beginPath();
+    for (const { v } of c.rings) {
+      for (let i = 0; i < v.length; i += 3) {
+        let x = m[0] * v[i] + m[4] * v[i + 1] + m[8] * v[i + 2];
+        let y = m[1] * v[i] + m[5] * v[i + 1] + m[9] * v[i + 2];
+        let z = m[2] * v[i] + m[6] * v[i + 1] + m[10] * v[i + 2];
+        if (z < hz) {
+          // past the edge of the visible disc: hold the point on the edge
+          const l = Math.hypot(x, y) || 1;
+          x = (x / l) * hr;
+          y = (y / l) * hr;
+          z = hz;
+        } else front = true;
+        const cw = e[3] * x + e[7] * y + e[11] * z + e[15];
+        const sx = (((e[0] * x + e[4] * y + e[8] * z + e[12]) / cw + 1) / 2) * this.w;
+        const sy = ((1 - (e[1] * x + e[5] * y + e[9] * z + e[13]) / cw) / 2) * this.h;
+        if (i === 0) g.moveTo(sx, sy);
+        else g.lineTo(sx, sy);
+      }
+      g.closePath();
+    }
+    if (!front) return;
+    g.globalAlpha = 1;
+    g.fillStyle = 'rgba(242, 184, 75, 0.22)';
+    g.fill('evenodd');
+    g.strokeStyle = '#ffd27a';
+    g.lineWidth = 1.8;
+    g.lineJoin = 'round';
+    g.stroke();
+  }
+
+  /** Longitude and latitude under a point on screen, or null when it misses the globe. */
+  private unproject(x: number, y: number): [number, number] | null {
+    const origin = this.camera.position;
+    const dir = this.tmp
+      .set((x / this.w) * 2 - 1, 1 - (y / this.h) * 2, 0.5)
+      .unproject(this.camera)
+      .sub(origin)
+      .normalize();
+    const b = origin.dot(dir);
+    const disc = b * b - (origin.lengthSq() - 1);
+    if (disc < 0) return null;
+    const t = -b - Math.sqrt(disc);
+    const p = dir.multiplyScalar(t).add(origin);
+    p.applyMatrix4(this.mat.copy(this.spin.matrixWorld).invert());
+    return [Math.atan2(-p.z, p.x) / RAD, Math.asin(Math.max(-1, Math.min(1, p.y))) / RAD];
   }
 
   /** Screen position of a pin, or null when it is on the far side. */
@@ -734,19 +1024,21 @@ export class Globe {
       const b = this.canvas.getBoundingClientRect();
       const x = e.clientX - b.left;
       const y = e.clientY - b.top;
-      let best: Pin | null = null;
+      let best: Cluster | null = null;
       let bestDist = 26;
-      this.pose();
-      for (const pin of this.pins) {
-        const p = this.project(pin);
-        if (!p) continue;
-        const dist = Math.hypot(p[0] - x, p[1] - y);
+      for (const c of this.clusters) {
+        const dist = Math.hypot(c.x - x, c.y - y);
         if (dist < bestDist) {
           bestDist = dist;
-          best = pin;
+          best = c;
         }
       }
-      if (best) this.onPick(best.id);
+      if (best) this.onPick(best.ids);
+      else {
+        const at = this.unproject(x, y);
+        const name = at && this.countryAt(at[0], at[1]);
+        if (name) this.onCountry(name);
+      }
     } else {
       if (performance.now() - d.t > 80 || this.reduced) this.vel = [0, 0];
       this.invalidate();

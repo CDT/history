@@ -5,6 +5,8 @@ export interface HistoryEvent {
   place: string;
   lon: number;
   lat: number;
+  /** other present-day countries this event belongs to, besides the one its pin is in */
+  also?: string[];
   text: string[];
 }
 
@@ -119,6 +121,7 @@ export const ages: Age[] = [
     events: [
       {
         id: 'persepolis',
+        also: ['Iraq', 'Turkey', 'Egypt'],
         when: 'c. 518 BCE',
         title: 'Darius founds Persepolis',
         place: 'Persepolis, Persia (Iran)',
@@ -143,6 +146,7 @@ export const ages: Age[] = [
       },
       {
         id: 'ashoka',
+        also: ['Pakistan', 'Afghanistan', 'Nepal'],
         when: 'c. 260 BCE',
         title: 'Ashoka renounces conquest',
         place: 'Pataliputra (Patna), India',
@@ -167,6 +171,7 @@ export const ages: Age[] = [
       },
       {
         id: 'augustus',
+        also: ['France', 'Spain', 'Greece', 'Egypt', 'Turkey', 'Tunisia'],
         when: '27 BCE',
         title: 'Augustus becomes first emperor of Rome',
         place: 'Rome, Italy',
@@ -272,6 +277,7 @@ export const ages: Age[] = [
       },
       {
         id: 'charlemagne',
+        also: ['France', 'Italy'],
         when: '800',
         title: 'Charlemagne is crowned emperor',
         place: 'Aachen, Frankish kingdom (Germany)',
@@ -305,6 +311,7 @@ export const ages: Age[] = [
     events: [
       {
         id: 'vinland',
+        also: ['Greenland', 'Iceland', 'Norway'],
         when: 'c. 1000',
         title: 'Norse sailors reach North America',
         place: 'L’Anse aux Meadows, Newfoundland',
@@ -329,6 +336,7 @@ export const ages: Age[] = [
       },
       {
         id: 'genghis',
+        also: ['China', 'Russia', 'Kazakhstan', 'Iran'],
         when: '1206',
         title: 'Temüjin becomes Genghis Khan',
         place: 'Onon river, Mongolia',
@@ -353,6 +361,7 @@ export const ages: Age[] = [
       },
       {
         id: 'mansa-musa',
+        also: ['Egypt', 'Saudi Arabia'],
         when: '1324',
         title: 'Mansa Musa’s pilgrimage',
         place: 'Timbuktu, Mali empire',
@@ -365,6 +374,7 @@ export const ages: Age[] = [
       },
       {
         id: 'black-death',
+        also: ['France', 'United Kingdom', 'Egypt', 'Germany'],
         when: '1347',
         title: 'The Black Death reaches Europe',
         place: 'Messina, Sicily',
@@ -389,6 +399,7 @@ export const ages: Age[] = [
       },
       {
         id: 'zheng-he',
+        also: ['Sri Lanka', 'India', 'Kenya', 'Indonesia'],
         when: '1405',
         title: 'Zheng He’s fleets set sail',
         place: 'Nanjing, Ming China',
@@ -422,6 +433,7 @@ export const ages: Age[] = [
       },
       {
         id: 'constantinople',
+        also: ['Greece'],
         when: '1453',
         title: 'Constantinople falls to the Ottomans',
         place: 'Constantinople (Istanbul)',
@@ -434,6 +446,7 @@ export const ages: Age[] = [
       },
       {
         id: 'elmina',
+        also: ['Portugal', 'Brazil', 'United States of America', 'Haiti', 'Nigeria', 'Angola'],
         when: '1482',
         title: 'Elmina and the Atlantic slave trade',
         place: 'Elmina, Gold Coast (Ghana)',
@@ -446,6 +459,7 @@ export const ages: Age[] = [
       },
       {
         id: 'columbus',
+        also: ['Spain', 'Cuba', 'Dominican Rep.'],
         when: '1492',
         title: 'Columbus crosses the Atlantic',
         place: 'The Bahamas',
@@ -458,6 +472,7 @@ export const ages: Age[] = [
       },
       {
         id: 'tenochtitlan',
+        also: ['Spain'],
         when: '1521',
         title: 'Tenochtitlan falls',
         place: 'Tenochtitlan (Mexico City)',
@@ -482,6 +497,7 @@ export const ages: Age[] = [
       },
       {
         id: 'cajamarca',
+        also: ['Spain', 'Ecuador', 'Bolivia'],
         when: '1532',
         title: 'Pizarro captures the Inca emperor',
         place: 'Cajamarca, Peru',
@@ -539,6 +555,7 @@ export const ages: Age[] = [
       },
       {
         id: 'philadelphia',
+        also: ['United Kingdom'],
         when: '1776',
         title: 'The American colonies declare independence',
         place: 'Philadelphia, United States',
@@ -563,6 +580,7 @@ export const ages: Age[] = [
       },
       {
         id: 'haiti',
+        also: ['France'],
         when: '1804',
         title: 'Haiti wins its freedom',
         place: 'Port-au-Prince, Haiti',
@@ -575,6 +593,7 @@ export const ages: Age[] = [
       },
       {
         id: 'ayacucho',
+        also: ['Venezuela', 'Colombia', 'Bolivia', 'Spain'],
         when: '1824',
         title: 'Spanish rule ends in South America',
         place: 'Ayacucho, Peru',
@@ -587,6 +606,7 @@ export const ages: Age[] = [
       },
       {
         id: 'opium-war',
+        also: ['United Kingdom'],
         when: '1839',
         title: 'The First Opium War',
         place: 'Guangzhou, China',
@@ -611,6 +631,7 @@ export const ages: Age[] = [
       },
       {
         id: 'berlin-conference',
+        also: ['Dem. Rep. Congo', 'Nigeria', 'Kenya', 'Ethiopia'],
         when: '1884',
         title: 'Europe divides Africa on paper',
         place: 'Berlin, Germany',
@@ -632,6 +653,7 @@ export const ages: Age[] = [
     events: [
       {
         id: 'sarajevo',
+        also: ['Austria', 'Serbia', 'Germany', 'France', 'Russia', 'United Kingdom', 'Turkey'],
         when: '1914',
         title: 'Shots in Sarajevo',
         place: 'Sarajevo, Bosnia',
@@ -668,6 +690,7 @@ export const ages: Age[] = [
       },
       {
         id: 'salt-march',
+        also: ['United Kingdom'],
         when: '1930',
         title: 'Gandhi’s Salt March',
         place: 'Dandi, India',
@@ -680,6 +703,7 @@ export const ages: Age[] = [
       },
       {
         id: 'westerplatte',
+        also: ['Germany', 'United Kingdom', 'France', 'Russia', 'Japan', 'China', 'United States of America'],
         when: '1939',
         title: 'The Second World War begins',
         place: 'Gdańsk, Poland',
@@ -692,6 +716,7 @@ export const ages: Age[] = [
       },
       {
         id: 'auschwitz',
+        also: ['Germany'],
         when: '1940 – 1945',
         title: 'The Holocaust',
         place: 'Auschwitz, occupied Poland',
@@ -704,6 +729,7 @@ export const ages: Age[] = [
       },
       {
         id: 'hiroshima',
+        also: ['United States of America'],
         when: '1945',
         title: 'The atomic bomb',
         place: 'Hiroshima, Japan',
@@ -737,6 +763,7 @@ export const ages: Age[] = [
     events: [
       {
         id: 'india-1947',
+        also: ['Pakistan', 'Bangladesh', 'United Kingdom'],
         when: '1947',
         title: 'Independence and Partition',
         place: 'New Delhi, India',
@@ -761,6 +788,7 @@ export const ages: Age[] = [
       },
       {
         id: 'ghana',
+        also: ['United Kingdom'],
         when: '1957',
         title: 'Ghana becomes independent',
         place: 'Accra, Ghana',
@@ -797,6 +825,7 @@ export const ages: Age[] = [
       },
       {
         id: 'berlin-wall',
+        also: ['Russia', 'Poland'],
         when: '1989',
         title: 'The Berlin Wall opens',
         place: 'Berlin, Germany',
