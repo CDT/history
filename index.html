@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0f1738" />
+    <meta name="description" content="World history on a globe you can turn: eight ages, from the first cities to our own times." />
+    <title>The Turning World</title>
+  </head>
+  <body>
+    <div id="app">
+      <section class="stage" aria-label="Globe">
+        <h1 class="masthead">The Turning World</h1>
+        <canvas id="globe" role="img" aria-label="Globe showing where the events of the chosen age took place. The same events are listed below."></canvas>
+        <div class="vibes" id="vibes" role="radiogroup" aria-label="Background music" hidden></div>
+        <button class="sound" id="sound" aria-pressed="false" aria-expanded="false" aria-controls="vibes" aria-label="Choose music">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor" stroke="none" />
+            <path class="sound-waves" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11" />
+            <path class="sound-off" d="m15.5 9.5 5 5m0-5-5 5" />
+          </svg>
+        </button>
+        <p class="hint" id="hint">Drag to turn, pinch or scroll to zoom. Tap a pin to read about it.</p>
+      </section>
+      <nav class="ages" id="ages" aria-label="Ages of history"></nav>
+      <main class="sheet" id="sheet" tabindex="-1"></main>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
