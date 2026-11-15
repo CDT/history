@@ -24,7 +24,9 @@ An event belongs to the country its pin falls in, plus any named in `also`. `?co
 
 The owner wants every event to open as a card in the manner of Civilization VI: a hero picture with the date, title and place laid over its foot, then a quote from the period read aloud by a warm, wise voice, then the description. An event gets this layout when it has `hero` and `quote` in `data.ts`; events without them fall back to the plain text layout.
 
-**Done so far:** the seven events pinned in China — `anyang`, `qin`, `changan`, `bi-sheng`, `zheng-he`, `opium-war`, `beijing-1949`. Everything else is still plain, including `genghis` and `westerplatte`, which appear in China's list but are pinned elsewhere. The plan is to carry on through the rest of the events, country by country.
+**Done so far:** every event pinned in China: the first seven (`anyang`, `qin`, `changan`, `bi-sheng`, `zheng-he`, `opium-war`, `beijing-1949`) and the hundred added afterwards, from `liangzhu` (c. 3000 BCE) to `wuhan-2020`, including `hong-kong` and `hong-kong-1997`, which carry `also: ['China']`. Events elsewhere are still plain, including `genghis` and `westerplatte`, which appear in China’s list but are pinned in other countries. The plan is to carry on through the rest, country by country.
+
+The quotes on the hundred later cards are translations made from memory of well-known sources; check one against its original before relying on it. Where no period picture in the public domain could be found, the hero is the nearest honest thing (a later painting, the place today, a replica) and its credit says so.
 
 To convert an event, add three things:
 
