@@ -24,9 +24,15 @@ An event belongs to the country its pin falls in, plus any named in `also`. `?co
 
 The owner wants every event to open as a card in the manner of Civilization VI: a hero picture with the date, title and place laid over its foot, then a quote from the period read aloud by a warm, wise voice, then the description. An event gets this layout when it has `hero` and `quote` in `data.ts`; events without them fall back to the plain text layout.
 
-**Done so far:** every event pinned in China: the first seven (`anyang`, `qin`, `changan`, `bi-sheng`, `zheng-he`, `opium-war`, `beijing-1949`) and the hundred added afterwards, from `liangzhu` (c. 3000 BCE) to `wuhan-2020`, including `hong-kong` and `hong-kong-1997`, which carry `also: ['China']`. Events elsewhere are still plain, including `genghis` and `westerplatte`, which appear in China’s list but are pinned in other countries. The plan is to carry on through the rest, country by country.
+**Done so far:** every event has a quote and a reading. China has 107 events (`liangzhu` to `wuhan-2020`); the rest of the world has 307: the 54 original events plus 253 added in November 2026, weighted roughly 16–20 each for India, Italy, Britain, France, the United States, Japan, Egypt and Iran, 5–10 for Greece, Turkey, Iraq, Russia, Germany, Spain, Mexico, Peru, Indonesia and Korea, and one to three for some fifty other countries. All but four have a hero picture: `hattusa`, `dna`, `arpanet` and `gwangju` found nothing suitable in the public domain on Commons and show their quote without the picture layout.
 
-The quotes on the hundred later cards are translations made from memory of well-known sources; check one against its original before relying on it. Where no period picture in the public domain could be found, the hero is the nearest honest thing (a later painting, the place today, a replica) and its credit says so.
+The quotes on the later cards are translations made from memory of well-known sources; check one against its original before relying on it. Where no period picture in the public domain could be found, the hero is the nearest honest thing (a later painting, the place today, a replica) and its credit says so.
+
+### Adding cards in bulk
+
+`scripts/cards.py` does the mechanical part. A batch is a Python file listing events (new ones with their text, or existing ids to give a card) with a quote, its spoken form and Commons search terms; a sibling `<batch>_art.py` holds the chosen picture, crop, alt text and credit once each has been looked at. `find` searches Commons and makes contact sheets, `make` writes the webp heroes, `merge` puts everything into `data.ts` and `narrate.py`. Read the docstring at the top for the fields.
+
+Commons throttles image downloads hard and refused this machine for hours after a burst of anonymous ones. The script fetches one picture per event, pauses between downloads, and sends a contact in its User-Agent, read from `CARDS_CONTACT` or `~/.turning-world-contact` (kept out of the repo). The search API is not throttled the same way.
 
 To convert an event, add three things:
 
